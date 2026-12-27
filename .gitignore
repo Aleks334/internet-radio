@@ -1,0 +1,20 @@
+# Server build output
+server/build/
+
+# Client build output
+client/.gradle/
+client/build/
+
+# Runtime data
+uploads/
+
+# IDEs
+.idea/
+*.iml
+.vscode/
+.cache/
+compile_commands.json
+
+# OS
+.DS_Store
+Thumbs.db

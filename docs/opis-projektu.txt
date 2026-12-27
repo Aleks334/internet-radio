@@ -1,0 +1,15 @@
+Użytkownik łączy się z serwerem i uzyskuje dostęp do wspólnej kolejki plików dźwiękowych. Serwer prowadzi jedną audycję dla wszystkich podłączonych klientów. Użytkownicy słuchają aktualnie odtwarzanego pliku i widzą jego nazwę oraz bieżącą zawartość kolejki. Osoba dołączająca w trakcie odtwarzania zaczyna odbierać bieżący fragment audycji. Odtwarzanie rozpoczyna się po krótkim buforowaniu, dopuszczalne są niewielkie różnice opóźnienia między klientami.
+
+Każdy użytkownik może wgrać plik dźwiękowy na serwer. Podczas wgrywania pozostali użytkownicy mogą nadal słuchać audycji i zarządzać kolejką. Użytkownik który wgrywa plik też słyszy audycję. Po zakończeniu przesyłania poprawny plik zostaje dodany na końcu kolejki i staje się widoczny dla wszystkich klientów. Plik niekompletny, nieobsługiwany lub przekraczający dopuszczalny rozmiar zostaje odrzucony, a użytkownik otrzymuje informację o przyczynie.
+
+Użytkownicy mogą zmieniać kolejność oczekujących plików, usuwać pojedyncze pozycje oraz opróżniać kolejkę. Każda zaakceptowana zmiana jest na bieżąco widoczna u wszystkich podłączonych klientów. Usunięcie oczekującego pliku lub opróżnienie kolejki nie przerywa aktualnego nagrania.
+
+Po zakończeniu nagrania serwer rozpoczyna odtwarzanie pierwszego pliku z kolejki, usuwając go z listy oczekujących. Każdy użytkownik może także zlecić pominięcie aktualnego nagrania. Jeśli kilku użytkowników zleci pominięcie tego samego nagrania, następuje tylko jedno przejście do następnego pliku. Opóźnione żądanie dotyczące zakończonego nagrania nie powoduje pominięcia kolejnego.
+
+W przypadku równoczesnych zmian kolejki obowiązuje kolejność zaakceptowania operacji przez serwer. Operacja dotycząca usuniętej lub rozpoczętej już pozycji zostaje odrzucona. Jeżeli wskazany przez użytkownika nowy układ kolejki jest nieaktualny z powodu zmian dokonanych przez innych, zmiana kolejności również zostaje odrzucona. Użytkownik otrzymuje informację o konflikcie i widzi aktualny stan kolejki.
+
+Gdy nie ma kolejnego pliku, audycja oczekuje na nowe nagranie. Dodanie pliku do pustej kolejki przy braku odtwarzania automatycznie rozpoczyna jego odtwarzanie.
+
+Rozłączenie użytkownika nie zatrzymuje audycji ani nie usuwa wcześniej dodanych przez niego plików. Trwające wgrywanie zostaje anulowane, a niekompletny plik jest odrzucany. Po ponownym połączeniu użytkownik otrzymuje aktualny stan kolejki i dołącza do bieżącej audycji. Klient, który wskutek opóźnień utraci ciągłość odbioru, wznawia słuchanie od bieżącego miejsca audycji.
+
+Maksymalny rozmiar przesyłanego pliku i opcjonalnie maksymalna liczba oczekujących nagrań są określone w konfiguracji serwera.
