@@ -17,9 +17,7 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(nlohmann_json)
 
-add_executable(radio-server
-    src/main.cpp
-    src/port.cpp
-)
+file(GLOB SOURCES CONFIGURE_DEPENDS src/*.cpp)
+add_executable(radio-server ${SOURCES})
 target_link_libraries(radio-server PRIVATE nlohmann_json::nlohmann_json)
 target_compile_options(radio-server PRIVATE -Wall -Wextra)
