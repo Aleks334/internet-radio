@@ -12,6 +12,7 @@ struct Client {
     std::string input;
     std::deque<std::string> output;
     std::size_t sentBytes = 0;
+    std::size_t pendingBytes = 0;
     bool disconnected = false;
 };
 

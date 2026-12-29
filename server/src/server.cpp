@@ -14,10 +14,20 @@
 
 using namespace std;
 
+const int SEND_BUFFER_SIZE = 64 * 1024;
+
 volatile sig_atomic_t stopRequested = 0;
 
 void handleStop(int) {
     stopRequested = 1;
+}
+
+bool configureClientSocket(int clientSocket) {
+    if (fcntl(clientSocket, F_SETFL, O_NONBLOCK) == -1) {
+        return false;
+    }
+    return setsockopt(clientSocket, SOL_SOCKET, SO_SNDBUF, &SEND_BUFFER_SIZE,
+                      sizeof(SEND_BUFFER_SIZE)) != -1;
 }
 
 Server::~Server() {
@@ -114,8 +124,8 @@ void Server::acceptClient() {
         return;
     }
 
-    if (fcntl(clientSocket, F_SETFL, O_NONBLOCK) == -1) {
-        perror("Cannot set client socket as non-blocking");
+    if (!configureClientSocket(clientSocket)) {
+        perror("Cannot configure client socket");
         close(clientSocket);
         return;
     }

@@ -11,6 +11,7 @@ using namespace std;
 
 const size_t RECEIVE_BUFFER_SIZE = 16384;
 const size_t MAX_PENDING_FRAMES = 200; // ~5 sec of mp3 audio
+const size_t MAX_PENDING_BYTES = 4 * 1024 * 1024;
 
 void removeUnsentAudio(Client& client) {
     deque<string> remaining;
@@ -21,6 +22,8 @@ void removeUnsentAudio(Client& client) {
 
         if (!isAudio || isPartlySent) {
             remaining.push_back(frame);
+        } else {
+            client.pendingBytes -= frame.size();
         }
     }
     client.output = remaining;
@@ -74,7 +77,13 @@ bool ClientManager::readMessage(int clientId, Message& message) {
 }
 
 void ClientManager::sendFrame(int clientId, const string& frame) {
-    clients_[clientId].output.push_back(frame);
+    Client& client = clients_[clientId];
+    client.output.push_back(frame);
+    client.pendingBytes += frame.size();
+
+    if (client.pendingBytes > MAX_PENDING_BYTES) {
+        disconnect(clientId);
+    }
 }
 
 void ClientManager::broadcast(const string& frame) {
@@ -114,6 +123,7 @@ void ClientManager::flush(int clientId) {
 
         client.sentBytes += sent;
         if (client.sentBytes == frame.size()) {
+            client.pendingBytes -= frame.size();
             client.output.pop_front();
             client.sentBytes = 0;
         }
