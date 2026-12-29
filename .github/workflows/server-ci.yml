@@ -1,0 +1,35 @@
+name: Server CI
+
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  server:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Zainstaluj zależności
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake cppcheck g++ make nlohmann-json3-dev valgrind
+
+      - name: Zbuduj serwer
+        run: |
+          cmake -S server -B server/build
+          cmake --build server/build
+
+      - name: Uruchom Valgrind
+        run: |
+          timeout --preserve-status --signal=TERM --kill-after=5s 5s \
+            valgrind --leak-check=full --error-exitcode=1 ./server/build/radio-server 5000
+
+      - name: Uruchom Cppcheck
+        run: |
+          cppcheck --enable=warning,style,performance,portability \
+            --suppress=cstyleCast:server/src/server.cpp --error-exitcode=1 server/src

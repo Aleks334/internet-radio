@@ -18,6 +18,6 @@ class ClientManager {
     const std::map<int, Client>& getAll() const;
 
    private:
-    std::map<int, Client> clients;
-    int nextId = 1;
+    std::map<int, Client> clients_;
+    int nextId_ = 1;
 };
