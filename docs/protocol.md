@@ -98,4 +98,12 @@ Każde żądanie dostaje jedną odpowiedź końcową. `UPLOAD_READY` jest odpowi
 2. Klient wysyła kolejne `UPLOAD_CHUNK`. Między nimi może wysyłać inne żądania, cały czas odbiera audio.
 3. Klient wysyła `UPLOAD_FINISH`. Serwer sprawdza rozmiar, format i miejsce w kolejce, a potem dodaje plik na jej koniec.
 
+`QUEUE_FULL` może przyjść już po `UPLOAD_BEGIN`, żeby klient nie wysyłał pliku na darmo. Po `UPLOAD_FINISH` serwer sprawdza limit ponownie.
+
+W trakcie przesyłania odpowiedź `BAD_REQUEST` dostaje (nie przerywając przesyłania):
+
+- inne żądanie z `requestId` trwającego przesyłania,
+
+- `UPLOAD_FINISH` lub `UPLOAD_CANCEL` z innym `requestId` niż trwające przesyłanie.
+
 Po błędzie, anulowaniu lub rozłączeniu serwer usuwa niekompletny plik. Fragmenty pliku, `UPLOAD_FINISH` i `UPLOAD_CANCEL` bez trwającego przesyłania ignoruje, bo mogły zostać wysłane przed odebraniem błędu. Kolejne `UPLOAD_BEGIN` klient wysyła dopiero po odpowiedzi końcowej i po zakończeniu wysyłania starych fragmentów.
