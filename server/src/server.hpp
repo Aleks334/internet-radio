@@ -12,7 +12,7 @@ public:
 private:
     void acceptClient();
     void sendState(int clientId);
-    void handleMessage(int clientId, const Message& message);
+    static void handleMessage(int clientId, const Message& message);
 
     int serverSocket_ = -1;
     ClientManager clientManager_;
