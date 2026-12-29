@@ -24,6 +24,8 @@ public:
     bool readMessage(int clientId, Message& message);
     void sendFrame(int clientId, const std::string& frame);
     void broadcast(const std::string& frame);
+    void broadcastAudio(const std::string& frame);
+    void dropPendingAudio();
     void flush(int clientId);
     void disconnect(int clientId);
     void removeDisconnected();
