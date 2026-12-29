@@ -20,6 +20,7 @@ FetchContent_MakeAvailable(nlohmann_json)
 add_executable(radio-server
     src/main.cpp
     src/port.cpp
+    src/track_queue.cpp
 )
 target_link_libraries(radio-server PRIVATE nlohmann_json::nlohmann_json)
 target_compile_options(radio-server PRIVATE -Wall -Wextra)
