@@ -24,8 +24,10 @@ jobs:
           cmake -S server -B server/build
           cmake --build server/build
 
+      - name: Uruchom Valgrind
+        run: |
+          timeout --preserve-status --signal=TERM --kill-after=5s 5s \
+            valgrind --leak-check=full --error-exitcode=1 ./server/build/radio-server 5000
+
       - name: Uruchom Cppcheck
         run: cppcheck --enable=warning,style,performance,portability --error-exitcode=1 server/src
-
-      - name: Uruchom Valgrind
-        run: valgrind --leak-check=full --error-exitcode=1 ./server/build/radio-server 5000
