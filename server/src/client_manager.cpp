@@ -10,6 +10,21 @@
 using namespace std;
 
 const size_t RECEIVE_BUFFER_SIZE = 16384;
+const size_t MAX_PENDING_FRAMES = 200; // ~5 sec of mp3 audio
+
+void removeUnsentAudio(Client& client) {
+    deque<string> remaining;
+    for (size_t i = 0; i < client.output.size(); i++) {
+        const string& frame = client.output[i];
+        bool isAudio = frame[0] == (char)MessageType::Audio;
+        bool isPartlySent = i == 0 && client.sentBytes > 0;
+
+        if (!isAudio || isPartlySent) {
+            remaining.push_back(frame);
+        }
+    }
+    client.output = remaining;
+}
 
 ClientManager::~ClientManager() {
     for (const pair<const int, Client>& entry : clients_) {
@@ -58,17 +73,32 @@ bool ClientManager::readMessage(int clientId, Message& message) {
     return true;
 }
 
-void ClientManager::sendFrame(int clientId, const string& frame) {
+void ClientManager::queueFrame(int clientId, const string& frame) {
     clients_[clientId].output.push_back(frame);
 }
 
 void ClientManager::broadcast(const string& frame) {
     for (const pair<const int, Client>& entry : clients_) {
-        sendFrame(entry.first, frame);
+        queueFrame(entry.first, frame);
     }
 }
 
-void ClientManager::flush(int clientId) {
+void ClientManager::broadcastAudio(const string& frame) {
+    for (pair<const int, Client>& entry : clients_) {
+        if (entry.second.output.size() >= MAX_PENDING_FRAMES) {
+            removeUnsentAudio(entry.second);
+        }
+        queueFrame(entry.first, frame);
+    }
+}
+
+void ClientManager::dropPendingAudio() {
+    for (pair<const int, Client>& entry : clients_) {
+        removeUnsentAudio(entry.second);
+    }
+}
+
+void ClientManager::sendPending(int clientId) {
     Client& client = clients_[clientId];
 
     while (!client.output.empty()) {

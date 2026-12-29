@@ -2,6 +2,7 @@
 
 #include <fcntl.h>
 #include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <poll.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -14,10 +15,28 @@
 
 using namespace std;
 
+const int SEND_BUFFER_SIZE = 64 * 1024;
+const int KEEPALIVE_IDLE_SECONDS = 30;
+const int KEEPALIVE_INTERVAL_SECONDS = 10;
+const int CONNECTION_TIMEOUT_MS = 60 * 1000;
+
 volatile sig_atomic_t stopRequested = 0;
 
 void handleStop(int) {
     stopRequested = 1;
+}
+
+bool setOption(int clientSocket, int level, int option, int value) {
+    return setsockopt(clientSocket, level, option, &value, sizeof(value)) != -1;
+}
+
+bool configureClientSocket(int clientSocket) {
+    return fcntl(clientSocket, F_SETFL, O_NONBLOCK) != -1 &&
+           setOption(clientSocket, SOL_SOCKET, SO_SNDBUF, SEND_BUFFER_SIZE) &&
+           setOption(clientSocket, SOL_SOCKET, SO_KEEPALIVE, 1) &&
+           setOption(clientSocket, IPPROTO_TCP, TCP_KEEPIDLE, KEEPALIVE_IDLE_SECONDS) &&
+           setOption(clientSocket, IPPROTO_TCP, TCP_KEEPINTVL, KEEPALIVE_INTERVAL_SECONDS) &&
+           setOption(clientSocket, IPPROTO_TCP, TCP_USER_TIMEOUT, CONNECTION_TIMEOUT_MS);
 }
 
 Server::~Server() {
@@ -85,7 +104,7 @@ void Server::run() {
 
         for (size_t i = 0; i < clientIds.size(); i++) {
             if (polls[i + 1].revents & POLLOUT) {
-                clientManager_.flush(clientIds[i]);
+                clientManager_.sendPending(clientIds[i]);
             }
             if (polls[i + 1].revents & ~POLLOUT) {
                 clientManager_.receive(clientIds[i]);
@@ -114,8 +133,8 @@ void Server::acceptClient() {
         return;
     }
 
-    if (fcntl(clientSocket, F_SETFL, O_NONBLOCK) == -1) {
-        perror("Cannot set client socket as non-blocking");
+    if (!configureClientSocket(clientSocket)) {
+        perror("Cannot configure client socket");
         close(clientSocket);
         return;
     }
@@ -130,7 +149,7 @@ void Server::sendState(int clientId) {
     payload["queueVersion"] = "0";
     payload["queue"] = nlohmann::json::array();
     payload["currentTrack"] = nullptr;
-    clientManager_.sendFrame(clientId, makeJsonFrame(MessageType::State, payload));
+    clientManager_.queueFrame(clientId, makeJsonFrame(MessageType::State, payload));
 }
 
 void Server::handleMessage(int clientId, const Message& message) {
