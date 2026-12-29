@@ -38,6 +38,11 @@ cmake --build server/build
 ./server/build/radio-server 5000
 ```
 
+You can also set the maximum file size in MB (1-1024, default 50) and queue length (1-1000, default 100):
+```bash
+./server/build/radio-server 5000 20 10
+```
+
 ## Running the client
 ```
 cd client
