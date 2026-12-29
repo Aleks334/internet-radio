@@ -2,6 +2,7 @@
 
 #include <fcntl.h>
 #include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <poll.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -15,6 +16,9 @@
 using namespace std;
 
 const int SEND_BUFFER_SIZE = 64 * 1024;
+const int KEEPALIVE_IDLE_SECONDS = 30;
+const int KEEPALIVE_INTERVAL_SECONDS = 10;
+const int CONNECTION_TIMEOUT_MS = 60 * 1000;
 
 volatile sig_atomic_t stopRequested = 0;
 
@@ -22,12 +26,17 @@ void handleStop(int) {
     stopRequested = 1;
 }
 
+bool setOption(int clientSocket, int level, int option, int value) {
+    return setsockopt(clientSocket, level, option, &value, sizeof(value)) != -1;
+}
+
 bool configureClientSocket(int clientSocket) {
-    if (fcntl(clientSocket, F_SETFL, O_NONBLOCK) == -1) {
-        return false;
-    }
-    return setsockopt(clientSocket, SOL_SOCKET, SO_SNDBUF, &SEND_BUFFER_SIZE,
-                      sizeof(SEND_BUFFER_SIZE)) != -1;
+    return fcntl(clientSocket, F_SETFL, O_NONBLOCK) != -1 &&
+           setOption(clientSocket, SOL_SOCKET, SO_SNDBUF, SEND_BUFFER_SIZE) &&
+           setOption(clientSocket, SOL_SOCKET, SO_KEEPALIVE, 1) &&
+           setOption(clientSocket, IPPROTO_TCP, TCP_KEEPIDLE, KEEPALIVE_IDLE_SECONDS) &&
+           setOption(clientSocket, IPPROTO_TCP, TCP_KEEPINTVL, KEEPALIVE_INTERVAL_SECONDS) &&
+           setOption(clientSocket, IPPROTO_TCP, TCP_USER_TIMEOUT, CONNECTION_TIMEOUT_MS);
 }
 
 Server::~Server() {
