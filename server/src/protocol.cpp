@@ -19,3 +19,17 @@ string makeFrame(MessageType type, const string& payload) {
 string makeJsonFrame(MessageType type, const nlohmann::json& data) {
     return makeFrame(type, data.dump());
 }
+
+bool readHeader(const string& data, MessageType& type, uint32_t& length) {
+    type = (MessageType)data[0];
+    memcpy(&length, &data[1], sizeof(length));
+    length = ntohl(length);
+
+    if (type < MessageType::ReorderQueue || type > MessageType::UploadCancel) {
+        return false;
+    }
+    if (type == MessageType::UploadChunk && length > MAX_CHUNK_SIZE) {
+        return false;
+    }
+    return length > 0 && length <= MAX_PAYLOAD_SIZE;
+}

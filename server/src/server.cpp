@@ -9,6 +9,7 @@
 #include <cerrno>
 #include <csignal>
 #include <cstdio>
+#include <iostream>
 #include <vector>
 
 using namespace std;
@@ -80,6 +81,11 @@ void Server::run() {
         for (size_t i = 0; i < clientIds.size(); i++) {
             if (polls[i + 1].revents != 0) {
                 clientManager.receive(clientIds[i]);
+
+                Message message;
+                while (clientManager.readMessage(clientIds[i], message)) {
+                    handleMessage(clientIds[i], message);
+                }
             }
         }
         clientManager.removeDisconnected();
@@ -107,4 +113,9 @@ void Server::acceptClient() {
     }
 
     clientManager.add(clientSocket);
+}
+
+void Server::handleMessage(int clientId, const Message& message) {
+    cout << "Client " << clientId << " sent message type " << (int)message.type << ", "
+         << message.payload.size() << " bytes" << endl;
 }

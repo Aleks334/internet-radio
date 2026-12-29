@@ -24,14 +24,37 @@ void ClientManager::add(int socket) {
 }
 
 void ClientManager::receive(int clientId) {
+    Client& client = clients[clientId];
     char buffer[RECEIVE_BUFFER_SIZE];
-    ssize_t received = recv(clients[clientId].socket, buffer, sizeof(buffer), 0);
+    ssize_t received = recv(client.socket, buffer, sizeof(buffer), 0);
 
     if (received > 0) {
-        cout << "Client " << clientId << " sent " << received << " bytes" << endl;
+        client.input.append(buffer, received);
     } else if (received == 0 || (errno != EAGAIN && errno != EINTR)) {
         disconnect(clientId);
     }
+}
+
+bool ClientManager::readMessage(int clientId, Message& message) {
+    Client& client = clients[clientId];
+    if (client.disconnected || client.input.size() < HEADER_SIZE) {
+        return false;
+    }
+
+    uint32_t length = 0;
+    if (!readHeader(client.input, message.type, length)) {
+        cout << "Client " << clientId << " sent an invalid header" << endl;
+        disconnect(clientId);
+        return false;
+    }
+
+    if (client.input.size() < HEADER_SIZE + length) {
+        return false;
+    }
+
+    message.payload = client.input.substr(HEADER_SIZE, length);
+    client.input.erase(0, HEADER_SIZE + length);
+    return true;
 }
 
 void ClientManager::disconnect(int clientId) {

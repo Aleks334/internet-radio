@@ -23,7 +23,15 @@ enum class MessageType : std::uint8_t {
     UploadCancel = 0x17
 };
 
+struct Message {
+    MessageType type;
+    std::string payload;
+};
+
 const std::size_t HEADER_SIZE = 5;
+const std::size_t MAX_PAYLOAD_SIZE = 64 * 1024;
+const std::size_t MAX_CHUNK_SIZE = 16 * 1024;
 
 std::string makeFrame(MessageType type, const std::string& payload);
 std::string makeJsonFrame(MessageType type, const nlohmann::json& data);
+bool readHeader(const std::string& data, MessageType& type, std::uint32_t& length);

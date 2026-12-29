@@ -11,6 +11,7 @@ public:
 
 private:
     void acceptClient();
+    void handleMessage(int clientId, const Message& message);
 
     int serverSocket = -1;
     ClientManager clientManager;
