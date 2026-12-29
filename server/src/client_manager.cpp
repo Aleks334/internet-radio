@@ -57,6 +57,38 @@ bool ClientManager::readMessage(int clientId, Message& message) {
     return true;
 }
 
+void ClientManager::sendFrame(int clientId, const string& frame) {
+    clients[clientId].output.push_back(frame);
+}
+
+void ClientManager::broadcast(const string& frame) {
+    for (const pair<const int, Client>& entry : clients) {
+        sendFrame(entry.first, frame);
+    }
+}
+
+void ClientManager::flush(int clientId) {
+    Client& client = clients[clientId];
+
+    while (!client.output.empty()) {
+        const string& frame = client.output.front();
+        ssize_t sent = send(client.socket, frame.data() + client.sentBytes,
+                            frame.size() - client.sentBytes, MSG_NOSIGNAL);
+        if (sent == -1) {
+            if (errno != EAGAIN && errno != EINTR) {
+                disconnect(clientId);
+            }
+            return;
+        }
+
+        client.sentBytes += sent;
+        if (client.sentBytes == frame.size()) {
+            client.output.pop_front();
+            client.sentBytes = 0;
+        }
+    }
+}
+
 void ClientManager::disconnect(int clientId) {
     clients[clientId].disconnected = true;
 }

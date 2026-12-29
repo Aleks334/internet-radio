@@ -67,7 +67,12 @@ void Server::run() {
         polls.push_back({serverSocket, POLLIN, 0});
         for (const pair<const int, Client>& entry : clientManager.getAll()) {
             clientIds.push_back(entry.first);
-            polls.push_back({entry.second.socket, POLLIN, 0});
+
+            short events = POLLIN;
+            if (!entry.second.output.empty()) {
+                events |= POLLOUT;
+            }
+            polls.push_back({entry.second.socket, events, 0});
         }
 
         if (poll(polls.data(), polls.size(), -1) == -1) {
@@ -79,7 +84,10 @@ void Server::run() {
         }
 
         for (size_t i = 0; i < clientIds.size(); i++) {
-            if (polls[i + 1].revents != 0) {
+            if (polls[i + 1].revents & POLLOUT) {
+                clientManager.flush(clientIds[i]);
+            }
+            if (polls[i + 1].revents & ~POLLOUT) {
                 clientManager.receive(clientIds[i]);
 
                 Message message;

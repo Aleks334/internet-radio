@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstddef>
+#include <deque>
 #include <map>
 #include <string>
 
@@ -8,6 +10,8 @@
 struct Client {
     int socket = -1;
     std::string input;
+    std::deque<std::string> output;
+    std::size_t sentBytes = 0;
     bool disconnected = false;
 };
 
@@ -18,6 +22,9 @@ public:
     void add(int socket);
     void receive(int clientId);
     bool readMessage(int clientId, Message& message);
+    void sendFrame(int clientId, const std::string& frame);
+    void broadcast(const std::string& frame);
+    void flush(int clientId);
     void disconnect(int clientId);
     void removeDisconnected();
     const std::map<int, Client>& getAll() const;
