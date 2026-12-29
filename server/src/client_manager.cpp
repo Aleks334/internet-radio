@@ -12,20 +12,20 @@ using namespace std;
 const size_t RECEIVE_BUFFER_SIZE = 16384;
 
 ClientManager::~ClientManager() {
-    for (const pair<const int, Client>& entry : clients) {
+    for (const pair<const int, Client>& entry : clients_) {
         close(entry.second.socket);
     }
 }
 
 int ClientManager::add(int socket) {
-    int id = nextId++;
-    clients[id].socket = socket;
+    int id = nextId_++;
+    clients_[id].socket = socket;
     cout << "Client " << id << " connected" << endl;
     return id;
 }
 
 void ClientManager::receive(int clientId) {
-    Client& client = clients[clientId];
+    Client& client = clients_[clientId];
     char buffer[RECEIVE_BUFFER_SIZE];
     ssize_t received = recv(client.socket, buffer, sizeof(buffer), 0);
 
@@ -37,7 +37,7 @@ void ClientManager::receive(int clientId) {
 }
 
 bool ClientManager::readMessage(int clientId, Message& message) {
-    Client& client = clients[clientId];
+    Client& client = clients_[clientId];
     if (client.disconnected || client.input.size() < HEADER_SIZE) {
         return false;
     }
@@ -59,17 +59,17 @@ bool ClientManager::readMessage(int clientId, Message& message) {
 }
 
 void ClientManager::sendFrame(int clientId, const string& frame) {
-    clients[clientId].output.push_back(frame);
+    clients_[clientId].output.push_back(frame);
 }
 
 void ClientManager::broadcast(const string& frame) {
-    for (const pair<const int, Client>& entry : clients) {
+    for (const pair<const int, Client>& entry : clients_) {
         sendFrame(entry.first, frame);
     }
 }
 
 void ClientManager::flush(int clientId) {
-    Client& client = clients[clientId];
+    Client& client = clients_[clientId];
 
     while (!client.output.empty()) {
         const string& frame = client.output.front();
@@ -91,24 +91,24 @@ void ClientManager::flush(int clientId) {
 }
 
 void ClientManager::disconnect(int clientId) {
-    clients[clientId].disconnected = true;
+    clients_[clientId].disconnected = true;
 }
 
 void ClientManager::removeDisconnected() {
     vector<int> disconnectedIds;
-    for (const pair<const int, Client>& entry : clients) {
+    for (const pair<const int, Client>& entry : clients_) {
         if (entry.second.disconnected) {
             disconnectedIds.push_back(entry.first);
         }
     }
 
     for (int id : disconnectedIds) {
-        close(clients[id].socket);
-        clients.erase(id);
+        close(clients_[id].socket);
+        clients_.erase(id);
         cout << "Client " << id << " disconnected" << endl;
     }
 }
 
 const map<int, Client>& ClientManager::getAll() const {
-    return clients;
+    return clients_;
 }

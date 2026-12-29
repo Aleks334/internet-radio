@@ -14,6 +14,6 @@ private:
     void sendState(int clientId);
     void handleMessage(int clientId, const Message& message);
 
-    int serverSocket = -1;
-    ClientManager clientManager;
+    int serverSocket_ = -1;
+    ClientManager clientManager_;
 };
