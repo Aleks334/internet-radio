@@ -74,3 +74,7 @@ UploadFileResult UploadFile::finish() {
     }
     return UploadFileResult::Ok;
 }
+
+void UploadFile::keep() {
+    path_.clear();
+}

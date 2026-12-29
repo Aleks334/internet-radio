@@ -19,6 +19,7 @@ public:
     const std::string& path() const;
     UploadFileResult writeChunk(const std::string& data);
     UploadFileResult finish();
+    void keep();
 
 private:
     std::FILE* file_ = nullptr;

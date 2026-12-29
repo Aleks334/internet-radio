@@ -13,8 +13,8 @@ const vector<Track>& TrackQueue::tracks() const {
     return tracks_;
 }
 
-Track TrackQueue::append(const string& name) {
-    Track track{nextId_, name};
+Track TrackQueue::append(const string& name, const string& path) {
+    Track track{nextId_, name, path};
     tracks_.push_back(track);
     ++nextId_;
     ++version_;

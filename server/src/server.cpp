@@ -1,5 +1,7 @@
 #include "server.hpp"
 
+#include "mp3_validation.hpp"
+
 #include <fcntl.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
@@ -23,6 +25,10 @@ const int KEEPALIVE_INTERVAL_SECONDS = 10;
 const int CONNECTION_TIMEOUT_MS = 60 * 1000;
 
 namespace {
+
+json trackJson(const Track& track) {
+    return {{"trackId", to_string(track.id)}, {"name", track.name}};
+}
 
 bool validUploadName(const string& name) {
     if (name.empty() || name.size() > 255 || name == "." || name == ".." ||
@@ -61,8 +67,9 @@ bool configureClientSocket(int clientSocket) {
            setOption(clientSocket, IPPROTO_TCP, TCP_USER_TIMEOUT, CONNECTION_TIMEOUT_MS);
 }
 
-Server::Server(int maxFileSizeMb)
-    : maxFileSize_(static_cast<uint64_t>(maxFileSizeMb) * 1024 * 1024) {}
+Server::Server(int maxFileSizeMb, size_t maxQueueLength)
+    : maxFileSize_(static_cast<uint64_t>(maxFileSizeMb) * 1024 * 1024),
+      maxQueueLength_(maxQueueLength) {}
 
 Server::~Server() {
     if (serverSocket_ != -1) {
@@ -168,11 +175,13 @@ void Server::acceptClient() {
     sendState(clientId);
 }
 
-// temporary, radio will send the real state
 void Server::sendState(int clientId) {
-    nlohmann::json payload;
-    payload["queueVersion"] = "0";
-    payload["queue"] = nlohmann::json::array();
+    json payload;
+    payload["queueVersion"] = to_string(queue_.version());
+    payload["queue"] = json::array();
+    for (const Track& track : queue_.tracks()) {
+        payload["queue"].push_back(trackJson(track));
+    }
     payload["currentTrack"] = nullptr;
     clientManager_.queueFrame(clientId, makeJsonFrame(MessageType::State, payload));
 }
@@ -218,6 +227,8 @@ void Server::handleMessage(int clientId, const Message& message) {
         } else if (message.type == MessageType::UploadCancel) {
             client.upload.reset();
             sendResult(clientId, requestId, "UPLOAD_CANCELLED");
+        } else {
+            finishUpload(clientId, client, requestId);
         }
         return;
     }
@@ -259,6 +270,10 @@ void Server::beginUpload(int clientId, Client& client, int requestId, const json
         sendResult(clientId, requestId, "FILE_TOO_LARGE");
         return;
     }
+    if (queue_.tracks().size() >= maxQueueLength_) {
+        sendResult(clientId, requestId, "QUEUE_FULL");
+        return;
+    }
 
     client.upload.emplace(requestId, name, size);
     if (!client.upload->file.isOpen()) {
@@ -269,7 +284,46 @@ void Server::beginUpload(int clientId, Client& client, int requestId, const json
     sendResult(clientId, requestId, "UPLOAD_READY");
 }
 
-void Server::sendResult(int clientId, int requestId, const char* code) {
+void Server::finishUpload(int clientId, Client& client, int requestId) {
+    UploadFile& file = client.upload->file;
+    UploadFileResult result = file.finish();
+    const char* error = nullptr;
+    if (result == UploadFileResult::SizeMismatch) {
+        error = "SIZE_MISMATCH";
+    } else if (result == UploadFileResult::StorageError) {
+        error = "STORAGE_ERROR";
+    } else if (queue_.tracks().size() >= maxQueueLength_) {
+        error = "QUEUE_FULL";
+    } else {
+        Mp3Result format = validateMp3(file.path());
+        if (format == Mp3Result::ReadError) {
+            error = "STORAGE_ERROR";
+        } else if (format == Mp3Result::Invalid) {
+            error = "INVALID_MP3";
+        }
+    }
+
+    if (error != nullptr) {
+        client.upload.reset();
+        sendResult(clientId, requestId, error);
+        return;
+    }
+
+    Track track = queue_.append(client.upload->name, file.path());
+    file.keep();
+    client.upload.reset();
+
+    json change = {{"queueVersion", to_string(queue_.version())},
+                   {"change", "appended"},
+                   {"track", trackJson(track)}};
+    clientManager_.broadcast(makeJsonFrame(MessageType::QueueChanged, change));
+    sendResult(clientId, requestId, "OK", track.id);
+}
+
+void Server::sendResult(int clientId, int requestId, const char* code, uint64_t trackId) {
     json data = {{"requestId", requestId}, {"code", code}};
+    if (trackId != 0) {
+        data["trackId"] = to_string(trackId);
+    }
     clientManager_.queueFrame(clientId, makeJsonFrame(MessageType::Result, data));
 }

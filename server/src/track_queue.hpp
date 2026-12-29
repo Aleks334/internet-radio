@@ -6,8 +6,9 @@
 #include <vector>
 
 struct Track {
-    std::uint64_t id;
+    std::uint64_t id = 0;
     std::string name;
+    std::string path;
 };
 
 enum class QueueResult {
@@ -25,7 +26,7 @@ public:
     std::uint64_t version() const;
     const std::vector<Track>& tracks() const;
 
-    Track append(const std::string& name);
+    Track append(const std::string& name, const std::string& path = {});
     QueueResult remove(std::uint64_t id);
     QueueResult reorder(std::uint64_t baseVersion, const std::vector<std::uint64_t>& ids);
     QueueResult clear();
