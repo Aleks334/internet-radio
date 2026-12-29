@@ -12,6 +12,6 @@ class Server {
    private:
     void acceptClient();
 
-    int serverSocket = -1;
-    ClientManager clientManager;
+    int serverSocket_ = -1;
+    ClientManager clientManager_;
 };

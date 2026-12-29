@@ -30,4 +30,6 @@ jobs:
             valgrind --leak-check=full --error-exitcode=1 ./server/build/radio-server 5000
 
       - name: Uruchom Cppcheck
-        run: cppcheck --enable=warning,performance,portability --error-exitcode=1 server/src
+        run: |
+          cppcheck --enable=warning,style,performance,portability \
+            --suppress=cstyleCast:server/src/server.cpp --error-exitcode=1 server/src

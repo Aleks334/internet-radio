@@ -50,7 +50,8 @@ After building the server, run the same checks as GitHub Actions from the reposi
 ```bash
 timeout --preserve-status --signal=TERM --kill-after=5s 5s \
   valgrind --leak-check=full --error-exitcode=1 ./server/build/radio-server 5000
-cppcheck --enable=warning,performance,portability --error-exitcode=1 server/src
+cppcheck --enable=warning,style,performance,portability \
+  --suppress=cstyleCast:server/src/server.cpp --error-exitcode=1 server/src
 ```
 
 The Valgrind check sends SIGTERM after five seconds so a running server can shut down and report memory errors.

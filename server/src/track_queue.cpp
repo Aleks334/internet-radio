@@ -1,6 +1,5 @@
 #include "track_queue.hpp"
 
-#include <algorithm>
 #include <unordered_map>
 #include <utility>
 
@@ -23,15 +22,18 @@ Track TrackQueue::append(const string& name) {
 }
 
 QueueResult TrackQueue::remove(uint64_t id) {
-    auto matchesId = [id](const Track& item) {
-        return item.id == id;
-    };
-    auto track = find_if(tracks_.begin(), tracks_.end(), matchesId);
-    if (track == tracks_.end()) {
+    size_t index = 0;
+    for (; index < tracks_.size(); ++index) {
+        if (tracks_[index].id == id) {
+            break;
+        }
+    }
+
+    if (index == tracks_.size()) {
         return QueueResult::TrackNotQueued;
     }
 
-    tracks_.erase(track);
+    tracks_.erase(tracks_.begin() + index);
     ++version_;
     return QueueResult::Removed;
 }
@@ -51,17 +53,18 @@ QueueResult TrackQueue::reorder(uint64_t baseVersion, const vector<uint64_t>& id
 
     vector<Track> reordered;
     bool changed = false;
-    for (uint64_t id : ids) {
-        auto position = positions.find(id);
-        if (position == positions.end()) {
+    for (size_t i = 0; i < ids.size(); ++i) {
+        uint64_t id = ids[i];
+        if (!positions.contains(id)) {
             return QueueResult::BadRequest;
         }
 
-        if (position->second != reordered.size()) {
+        size_t position = positions.at(id);
+        if (position != i) {
             changed = true;
         }
-        reordered.push_back(tracks_[position->second]);
-        positions.erase(position);
+        reordered.push_back(tracks_[position]);
+        positions.erase(id);
     }
 
     if (!changed) {
