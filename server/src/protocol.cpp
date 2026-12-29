@@ -22,8 +22,10 @@ string makeJsonFrame(MessageType type, const nlohmann::json& data) {
 
 bool readHeader(const string& buffer, MessageType& type, uint32_t& length) {
     type = (MessageType)buffer[0];
-    memcpy(&length, buffer.data() + 1, sizeof(length));
-    length = ntohl(length);
+
+    uint32_t networkLength = 0;
+    memcpy(&networkLength, buffer.data() + 1, sizeof(networkLength));
+    length = ntohl(networkLength);
 
     if (type < MessageType::ReorderQueue || type > MessageType::UploadCancel) {
         return false;
