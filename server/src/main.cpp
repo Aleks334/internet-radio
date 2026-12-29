@@ -1,5 +1,3 @@
-#include <unistd.h>
-
 #include <iostream>
 
 #include "port.hpp"
@@ -10,21 +8,23 @@ using namespace std;
 int main(int argc, char** argv) {
     if (argc != 2) {
         cerr << "Usage: radio-server <port>\n";
-        return EXIT_FAILURE;
+        return 1;
     }
 
     int port = parsePort(argv[1]);
     if (port == 0) {
         cerr << "Invalid port: " << argv[1] << '\n';
-        return EXIT_FAILURE;
+        return 1;
     }
 
     Server server;
     if (!server.start(port)) {
-        return EXIT_FAILURE;
+        return 1;
     }
 
     cout << "Server for internet radio is running on port: " << port << endl;
-    pause();  // temporary from unistd
-    return EXIT_SUCCESS;
+    server.run();
+    cout << endl;
+    cout << "Server stopped" << endl;
+    return 0;
 }

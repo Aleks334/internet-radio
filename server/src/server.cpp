@@ -1,10 +1,19 @@
 #include "server.hpp"
 
 #include <netinet/in.h>
+#include <poll.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include <cerrno>
+#include <csignal>
 #include <cstdio>
+
+volatile sig_atomic_t stopRequested = 0;
+
+void handleStop(int) {
+    stopRequested = 1;
+}
 
 Server::~Server() {
     if (listenSocket != -1) {
@@ -39,5 +48,17 @@ bool Server::start(int port) {
         return false;
     }
 
+    signal(SIGINT, handleStop);
+    signal(SIGTERM, handleStop);
+
     return true;
+}
+
+void Server::run() {
+    while (!stopRequested) {
+        if (poll(nullptr, 0, -1) == -1 && errno != EINTR) {
+            perror("Cannot poll");
+            return;
+        }
+    }
 }
