@@ -17,10 +17,11 @@ ClientManager::~ClientManager() {
     }
 }
 
-void ClientManager::add(int socket) {
+int ClientManager::add(int socket) {
     int id = nextId++;
     clients[id].socket = socket;
     cout << "Client " << id << " connected" << endl;
+    return id;
 }
 
 void ClientManager::receive(int clientId) {

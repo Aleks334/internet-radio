@@ -19,7 +19,7 @@ class ClientManager {
 public:
     ~ClientManager();
 
-    void add(int socket);
+    int add(int socket);
     void receive(int clientId);
     bool readMessage(int clientId, Message& message);
     void sendFrame(int clientId, const std::string& frame);

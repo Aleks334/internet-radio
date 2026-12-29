@@ -120,7 +120,17 @@ void Server::acceptClient() {
         return;
     }
 
-    clientManager.add(clientSocket);
+    int clientId = clientManager.add(clientSocket);
+    sendState(clientId);
+}
+
+// temporary, radio will send the real state
+void Server::sendState(int clientId) {
+    nlohmann::json payload;
+    payload["queueVersion"] = "0";
+    payload["queue"] = nlohmann::json::array();
+    payload["currentTrack"] = nullptr;
+    clientManager.sendFrame(clientId, makeJsonFrame(MessageType::State, payload));
 }
 
 void Server::handleMessage(int clientId, const Message& message) {
