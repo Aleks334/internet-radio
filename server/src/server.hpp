@@ -3,13 +3,13 @@
 #include "client_manager.hpp"
 
 class Server {
-   public:
+public:
     ~Server();
 
     bool start(int port);
     void run();
 
-   private:
+private:
     void acceptClient();
 
     int serverSocket = -1;

@@ -8,7 +8,7 @@ struct Client {
 };
 
 class ClientManager {
-   public:
+public:
     ~ClientManager();
 
     void add(int socket);
@@ -17,7 +17,7 @@ class ClientManager {
     void removeDisconnected();
     const std::map<int, Client>& getAll() const;
 
-   private:
+private:
     std::map<int, Client> clients;
     int nextId = 1;
 };
