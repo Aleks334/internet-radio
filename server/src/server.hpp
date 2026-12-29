@@ -3,14 +3,16 @@
 #include "client_manager.hpp"
 
 class Server {
-   public:
+public:
     ~Server();
 
     bool start(int port);
     void run();
 
-   private:
+private:
     void acceptClient();
+    void sendState(int clientId);
+    static void handleMessage(int clientId, const Message& message);
 
     int serverSocket_ = -1;
     ClientManager clientManager_;

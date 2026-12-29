@@ -9,6 +9,7 @@
 #include <cerrno>
 #include <csignal>
 #include <cstdio>
+#include <iostream>
 #include <vector>
 
 using namespace std;
@@ -66,7 +67,12 @@ void Server::run() {
         polls.push_back({serverSocket_, POLLIN, 0});
         for (const pair<const int, Client>& entry : clientManager_.getAll()) {
             clientIds.push_back(entry.first);
-            polls.push_back({entry.second.socket, POLLIN, 0});
+
+            short events = POLLIN;
+            if (!entry.second.output.empty()) {
+                events |= POLLOUT;
+            }
+            polls.push_back({entry.second.socket, events, 0});
         }
 
         if (poll(polls.data(), polls.size(), -1) == -1) {
@@ -78,8 +84,16 @@ void Server::run() {
         }
 
         for (size_t i = 0; i < clientIds.size(); i++) {
-            if (polls[i + 1].revents != 0) {
+            if (polls[i + 1].revents & POLLOUT) {
+                clientManager_.flush(clientIds[i]);
+            }
+            if (polls[i + 1].revents & ~POLLOUT) {
                 clientManager_.receive(clientIds[i]);
+
+                Message message;
+                while (clientManager_.readMessage(clientIds[i], message)) {
+                    handleMessage(clientIds[i], message);
+                }
             }
         }
         clientManager_.removeDisconnected();
@@ -106,5 +120,20 @@ void Server::acceptClient() {
         return;
     }
 
-    clientManager_.add(clientSocket);
+    int clientId = clientManager_.add(clientSocket);
+    sendState(clientId);
+}
+
+// temporary, radio will send the real state
+void Server::sendState(int clientId) {
+    nlohmann::json payload;
+    payload["queueVersion"] = "0";
+    payload["queue"] = nlohmann::json::array();
+    payload["currentTrack"] = nullptr;
+    clientManager_.sendFrame(clientId, makeJsonFrame(MessageType::State, payload));
+}
+
+void Server::handleMessage(int clientId, const Message& message) {
+    cout << "Client " << clientId << " sent message type " << (int)message.type << ", "
+         << message.payload.size() << " bytes" << endl;
 }

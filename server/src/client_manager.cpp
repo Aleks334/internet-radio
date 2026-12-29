@@ -17,20 +17,76 @@ ClientManager::~ClientManager() {
     }
 }
 
-void ClientManager::add(int socket) {
+int ClientManager::add(int socket) {
     int id = nextId_++;
     clients_[id].socket = socket;
     cout << "Client " << id << " connected" << endl;
+    return id;
 }
 
 void ClientManager::receive(int clientId) {
+    Client& client = clients_[clientId];
     char buffer[RECEIVE_BUFFER_SIZE];
-    ssize_t received = recv(clients_[clientId].socket, buffer, sizeof(buffer), 0);
+    ssize_t received = recv(client.socket, buffer, sizeof(buffer), 0);
 
     if (received > 0) {
-        cout << "Client " << clientId << " sent " << received << " bytes" << endl;
+        client.input.append(buffer, received);
     } else if (received == 0 || (errno != EAGAIN && errno != EINTR)) {
         disconnect(clientId);
+    }
+}
+
+bool ClientManager::readMessage(int clientId, Message& message) {
+    Client& client = clients_[clientId];
+    if (client.disconnected || client.input.size() < HEADER_SIZE) {
+        return false;
+    }
+
+    uint32_t length = 0;
+    if (!readHeader(client.input, message.type, length)) {
+        cout << "Client " << clientId << " sent an invalid header" << endl;
+        disconnect(clientId);
+        return false;
+    }
+
+    if (client.input.size() < HEADER_SIZE + length) {
+        return false;
+    }
+
+    message.payload = client.input.substr(HEADER_SIZE, length);
+    client.input.erase(0, HEADER_SIZE + length);
+    return true;
+}
+
+void ClientManager::sendFrame(int clientId, const string& frame) {
+    clients_[clientId].output.push_back(frame);
+}
+
+void ClientManager::broadcast(const string& frame) {
+    for (const pair<const int, Client>& entry : clients_) {
+        sendFrame(entry.first, frame);
+    }
+}
+
+void ClientManager::flush(int clientId) {
+    Client& client = clients_[clientId];
+
+    while (!client.output.empty()) {
+        const string& frame = client.output.front();
+        ssize_t sent = send(client.socket, frame.data() + client.sentBytes,
+                            frame.size() - client.sentBytes, MSG_NOSIGNAL);
+        if (sent == -1) {
+            if (errno != EAGAIN && errno != EINTR) {
+                disconnect(clientId);
+            }
+            return;
+        }
+
+        client.sentBytes += sent;
+        if (client.sentBytes == frame.size()) {
+            client.output.pop_front();
+            client.sentBytes = 0;
+        }
     }
 }
 
