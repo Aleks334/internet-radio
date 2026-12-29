@@ -3,9 +3,20 @@
 #include <cstddef>
 #include <deque>
 #include <map>
+#include <optional>
 #include <string>
 
 #include "protocol.hpp"
+#include "upload_file.hpp"
+
+struct ClientUpload {
+    ClientUpload(int id, const std::string& filename, std::uint64_t size)
+        : requestId(id), name(filename), file("uploads", size) {}
+
+    int requestId;
+    std::string name;
+    UploadFile file;
+};
 
 struct Client {
     int socket = -1;
@@ -13,6 +24,7 @@ struct Client {
     std::deque<std::string> output;
     std::size_t sentBytes = 0;
     bool disconnected = false;
+    std::optional<ClientUpload> upload;
 };
 
 class ClientManager {
@@ -29,6 +41,7 @@ public:
     void sendPending(int clientId);
     void disconnect(int clientId);
     void removeDisconnected();
+    Client& getClient(int clientId);
     const std::map<int, Client>& getAll() const;
 
 private:

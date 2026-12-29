@@ -8,17 +8,39 @@
 #include <unistd.h>
 
 #include <cerrno>
+#include <charconv>
 #include <csignal>
 #include <cstdio>
 #include <iostream>
 #include <vector>
 
 using namespace std;
+using nlohmann::json;
 
 const int SEND_BUFFER_SIZE = 64 * 1024;
 const int KEEPALIVE_IDLE_SECONDS = 30;
 const int KEEPALIVE_INTERVAL_SECONDS = 10;
 const int CONNECTION_TIMEOUT_MS = 60 * 1000;
+
+namespace {
+
+bool validUploadName(const string& name) {
+    if (name.empty() || name.size() > 255 || name == "." || name == ".." ||
+        name.find_first_of("/\\") != string::npos) {
+        return false;
+    }
+
+    unsigned char previous = 0;
+    for (unsigned char byte : name) {
+        if (byte < 32 || byte == 127 || (previous == 0xc2 && byte >= 0x80 && byte <= 0x9f)) {
+            return false;
+        }
+        previous = byte;
+    }
+    return true;
+}
+
+}
 
 volatile sig_atomic_t stopRequested = 0;
 
@@ -38,6 +60,9 @@ bool configureClientSocket(int clientSocket) {
            setOption(clientSocket, IPPROTO_TCP, TCP_KEEPINTVL, KEEPALIVE_INTERVAL_SECONDS) &&
            setOption(clientSocket, IPPROTO_TCP, TCP_USER_TIMEOUT, CONNECTION_TIMEOUT_MS);
 }
+
+Server::Server(int maxFileSizeMb)
+    : maxFileSize_(static_cast<uint64_t>(maxFileSizeMb) * 1024 * 1024) {}
 
 Server::~Server() {
     if (serverSocket_ != -1) {
@@ -153,6 +178,98 @@ void Server::sendState(int clientId) {
 }
 
 void Server::handleMessage(int clientId, const Message& message) {
+    Client& client = clientManager_.getClient(clientId);
+    if (message.type == MessageType::UploadChunk) {
+        if (!client.upload) {
+            return;
+        }
+
+        UploadFileResult result = client.upload->file.writeChunk(message.payload);
+        if (result != UploadFileResult::Ok) {
+            int requestId = client.upload->requestId;
+            client.upload.reset();
+            if (result == UploadFileResult::SizeMismatch) {
+                sendResult(clientId, requestId, "SIZE_MISMATCH");
+            } else {
+                sendResult(clientId, requestId, "STORAGE_ERROR");
+            }
+        }
+        return;
+    }
+
+    json data = json::parse(message.payload, nullptr, false);
+    if (!data.is_object() || !data.contains("requestId") || !data["requestId"].is_number_integer()) {
+        clientManager_.disconnect(clientId);
+        return;
+    }
+    uint64_t id = data["requestId"].get<uint64_t>();
+    if (id == 0 || id > 2147483647) {
+        clientManager_.disconnect(clientId);
+        return;
+    }
+    int requestId = static_cast<int>(id);
+
+    if (message.type == MessageType::UploadCancel || message.type == MessageType::UploadFinish) {
+        if (!client.upload) {
+            return;
+        }
+        if (client.upload->requestId != requestId) {
+            sendResult(clientId, requestId, "BAD_REQUEST");
+        } else if (message.type == MessageType::UploadCancel) {
+            client.upload.reset();
+            sendResult(clientId, requestId, "UPLOAD_CANCELLED");
+        }
+        return;
+    }
+
+    if (client.upload && client.upload->requestId == requestId) {
+        sendResult(clientId, requestId, "BAD_REQUEST");
+        return;
+    }
+    if (message.type == MessageType::UploadBegin) {
+        beginUpload(clientId, client, requestId, data);
+        return;
+    }
+
     cout << "Client " << clientId << " sent message type " << (int)message.type << ", "
          << message.payload.size() << " bytes" << endl;
+}
+
+void Server::beginUpload(int clientId, Client& client, int requestId, const json& data) {
+    if (client.upload) {
+        sendResult(clientId, requestId, "UPLOAD_IN_PROGRESS");
+        return;
+    }
+    if (!data.contains("name") || !data["name"].is_string() ||
+        !data.contains("sizeBytes") || !data["sizeBytes"].is_string()) {
+        sendResult(clientId, requestId, "BAD_REQUEST");
+        return;
+    }
+
+    string name = data["name"].get<string>();
+    string sizeText = data["sizeBytes"].get<string>();
+    uint64_t size = 0;
+    const char* end = sizeText.data() + sizeText.size();
+    from_chars_result result = from_chars(sizeText.data(), end, size);
+    if (!validUploadName(name) || result.ec != errc{} || result.ptr != end || size == 0) {
+        sendResult(clientId, requestId, "BAD_REQUEST");
+        return;
+    }
+    if (size > maxFileSize_) {
+        sendResult(clientId, requestId, "FILE_TOO_LARGE");
+        return;
+    }
+
+    client.upload.emplace(requestId, name, size);
+    if (!client.upload->file.isOpen()) {
+        client.upload.reset();
+        sendResult(clientId, requestId, "STORAGE_ERROR");
+        return;
+    }
+    sendResult(clientId, requestId, "UPLOAD_READY");
+}
+
+void Server::sendResult(int clientId, int requestId, const char* code) {
+    json data = {{"requestId", requestId}, {"code", code}};
+    clientManager_.queueFrame(clientId, makeJsonFrame(MessageType::Result, data));
 }

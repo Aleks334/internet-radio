@@ -139,6 +139,10 @@ void ClientManager::removeDisconnected() {
     }
 }
 
+Client& ClientManager::getClient(int clientId) {
+    return clients_.at(clientId);
+}
+
 const map<int, Client>& ClientManager::getAll() const {
     return clients_;
 }
