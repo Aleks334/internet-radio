@@ -1,5 +1,6 @@
 #include "track_queue.hpp"
 
+#include <algorithm>
 #include <unordered_map>
 #include <utility>
 
@@ -22,15 +23,17 @@ Track TrackQueue::append(const string& name) {
 }
 
 QueueResult TrackQueue::remove(uint64_t id) {
-    for (auto track = tracks_.begin(); track != tracks_.end(); ++track) {
-        if (track->id == id) {
-            tracks_.erase(track);
-            ++version_;
-            return QueueResult::Removed;
-        }
+    auto matchesId = [id](const Track& item) {
+        return item.id == id;
+    };
+    auto track = find_if(tracks_.begin(), tracks_.end(), matchesId);
+    if (track == tracks_.end()) {
+        return QueueResult::TrackNotQueued;
     }
 
-    return QueueResult::TrackNotQueued;
+    tracks_.erase(track);
+    ++version_;
+    return QueueResult::Removed;
 }
 
 QueueResult TrackQueue::reorder(uint64_t baseVersion, const vector<uint64_t>& ids) {

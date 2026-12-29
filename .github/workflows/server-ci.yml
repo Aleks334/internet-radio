@@ -1,0 +1,24 @@
+name: Server CI
+
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  server:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Zbuduj serwer
+        run: docker compose run --rm -T server sh -c 'cmake -S /server -B /build && cmake --build /build'
+
+      - name: Uruchom Cppcheck
+        run: docker compose run --rm -T server cppcheck --enable=warning,style,performance,portability --error-exitcode=1 /server/src
+
+      - name: Uruchom Valgrind
+        run: docker compose run --rm -T server valgrind --leak-check=full --error-exitcode=1 /build/radio-server 5000
