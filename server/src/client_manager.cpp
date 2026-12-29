@@ -76,7 +76,7 @@ bool ClientManager::readMessage(int clientId, Message& message) {
     return true;
 }
 
-void ClientManager::sendFrame(int clientId, const string& frame) {
+void ClientManager::queueFrame(int clientId, const string& frame) {
     Client& client = clients_[clientId];
     client.output.push_back(frame);
     client.pendingBytes += frame.size();
@@ -88,7 +88,7 @@ void ClientManager::sendFrame(int clientId, const string& frame) {
 
 void ClientManager::broadcast(const string& frame) {
     for (const pair<const int, Client>& entry : clients_) {
-        sendFrame(entry.first, frame);
+        queueFrame(entry.first, frame);
     }
 }
 
@@ -97,7 +97,7 @@ void ClientManager::broadcastAudio(const string& frame) {
         if (entry.second.output.size() >= MAX_PENDING_FRAMES) {
             removeUnsentAudio(entry.second);
         }
-        sendFrame(entry.first, frame);
+        queueFrame(entry.first, frame);
     }
 }
 
@@ -107,7 +107,7 @@ void ClientManager::dropPendingAudio() {
     }
 }
 
-void ClientManager::flush(int clientId) {
+void ClientManager::sendPending(int clientId) {
     Client& client = clients_[clientId];
 
     while (!client.output.empty()) {

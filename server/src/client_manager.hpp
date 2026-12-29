@@ -23,11 +23,11 @@ public:
     int add(int socket);
     void receive(int clientId);
     bool readMessage(int clientId, Message& message);
-    void sendFrame(int clientId, const std::string& frame);
+    void queueFrame(int clientId, const std::string& frame);
     void broadcast(const std::string& frame);
     void broadcastAudio(const std::string& frame);
     void dropPendingAudio();
-    void flush(int clientId);
+    void sendPending(int clientId);
     void disconnect(int clientId);
     void removeDisconnected();
     const std::map<int, Client>& getAll() const;

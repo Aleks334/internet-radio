@@ -95,7 +95,7 @@ void Server::run() {
 
         for (size_t i = 0; i < clientIds.size(); i++) {
             if (polls[i + 1].revents & POLLOUT) {
-                clientManager_.flush(clientIds[i]);
+                clientManager_.sendPending(clientIds[i]);
             }
             if (polls[i + 1].revents & ~POLLOUT) {
                 clientManager_.receive(clientIds[i]);
@@ -140,7 +140,7 @@ void Server::sendState(int clientId) {
     payload["queueVersion"] = "0";
     payload["queue"] = nlohmann::json::array();
     payload["currentTrack"] = nullptr;
-    clientManager_.sendFrame(clientId, makeJsonFrame(MessageType::State, payload));
+    clientManager_.queueFrame(clientId, makeJsonFrame(MessageType::State, payload));
 }
 
 void Server::handleMessage(int clientId, const Message& message) {
