@@ -1,6 +1,7 @@
 #include <iostream>
 
 #include "port.hpp"
+#include "server.hpp"
 
 using namespace std;
 
@@ -16,6 +17,14 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    cout << "Server for internet radio is running on port: " << port << '\n';
+    Server server;
+    if (!server.start(port)) {
+        return 1;
+    }
+
+    cout << "Server for internet radio is running on port: " << port << endl;
+    server.run();
+    cout << endl;
+    cout << "Server stopped" << endl;
     return 0;
 }
