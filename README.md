@@ -11,33 +11,31 @@ https://www.cs.put.poznan.pl/jkonczak/sk2:projekt
 Client: 
 - JDK 21
 
-Server, one of:
-- Docker
-- Linux with g++, CMake 3.24+ and make. JSON library is downloaded by CMake. valgrind and cppcheck are only needed for code analysis.
+The server requires Linux, g++, CMake 3.24+ and make. On Windows, use Ubuntu in WSL. Valgrind and Cppcheck are used for code analysis.
 
 Fedora:
-```
+```bash
 sudo dnf install gcc-c++ cmake make valgrind cppcheck
 ```
 
-Ubuntu 24.04 or newer:
-```
-sudo apt install g++ cmake make valgrind cppcheck
+Ubuntu 24.04 or newer, including Ubuntu in WSL:
+```bash
+sudo apt update
+sudo apt install g++ cmake make nlohmann-json3-dev valgrind cppcheck
 ```
 
 ## Running the server
 
-With Docker (port 5000):
-```
-docker compose up
+On Windows, open PowerShell in the repository and enter Ubuntu:
+```powershell
+wsl -d Ubuntu
 ```
 
-Natively on Linux:
-```
-cd server
-cmake -S . -B build
-cmake --build build
-./build/radio-server 5000
+From the repository root in Linux or WSL:
+```bash
+cmake -S server -B server/build
+cmake --build server/build
+./server/build/radio-server 5000
 ```
 
 ## Running the client
@@ -48,29 +46,8 @@ cd client
 
 ## Code analysis
 
-What each tool does:
-
-- `valgrind` runs dynamic code analysis
-- `cppcheck` performs static code analysis
-
-### Server in Docker (on Windows):
-
-First stop server if still runs, then open a shell in the container:
-```
-docker compose run --rm --service-ports server bash
-```
-
-and run inside it:
-```
-cmake -S /server -B /build && cmake --build /build
-valgrind --leak-check=full /build/radio-server 5000
-cppcheck --enable=warning,style,performance,portability /server/src
-```
-
-### Server natively on Linux:
-```
-cd server
-cmake -S . -B build && cmake --build build
-valgrind --leak-check=full ./build/radio-server 5000
-cppcheck --enable=warning,style,performance,portability src
+After building the server, run the same checks as GitHub Actions from the repository root:
+```bash
+cppcheck --enable=warning,style,performance,portability --error-exitcode=1 server/src
+valgrind --leak-check=full --error-exitcode=1 ./server/build/radio-server 5000
 ```

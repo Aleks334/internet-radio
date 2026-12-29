@@ -14,11 +14,18 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Zainstaluj zależności
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake cppcheck g++ make nlohmann-json3-dev valgrind
+
       - name: Zbuduj serwer
-        run: docker compose run --rm -T server sh -c 'cmake -S /server -B /build && cmake --build /build'
+        run: |
+          cmake -S server -B server/build
+          cmake --build server/build
 
       - name: Uruchom Cppcheck
-        run: docker compose run --rm -T server cppcheck --enable=warning,style,performance,portability --error-exitcode=1 /server/src
+        run: cppcheck --enable=warning,style,performance,portability --error-exitcode=1 server/src
 
       - name: Uruchom Valgrind
-        run: docker compose run --rm -T server valgrind --leak-check=full --error-exitcode=1 /build/radio-server 5000
+        run: valgrind --leak-check=full --error-exitcode=1 ./server/build/radio-server 5000
