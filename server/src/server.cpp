@@ -232,6 +232,9 @@ void Server::handleMessage(int clientId, const Message& message) {
         case MessageType::ClearQueue:
             clearQueue(clientId, request);
             break;
+        case MessageType::ReorderQueue:
+            reorderQueue(clientId, request);
+            break;
         default:
             cout << "Client " << clientId << " sent message type " << (int)message.type << ", "
                  << message.payload.size() << " bytes" << endl;
@@ -321,6 +324,30 @@ void Server::clearQueue(int clientId, const Request& request) {
     }
 
     broadcastQueueChange({{"change", "cleared"}});
+    sendResult(clientId, request.id, "OK");
+}
+
+void Server::reorderQueue(int clientId, const Request& request) {
+    QueueResult result = queue_.reorder(request.baseVersion, request.trackIds);
+    if (result == QueueResult::StaleVersion) {
+        sendConflict(clientId, request.id, "stale_version");
+        return;
+    }
+    if (result == QueueResult::BadRequest) {
+        sendResult(clientId, request.id, "BAD_REQUEST");
+        return;
+    }
+    if (result == QueueResult::NoChange) {
+        sendResult(clientId, request.id, "NO_CHANGE");
+        return;
+    }
+
+    json change;
+    change["change"] = "reordered";
+    for (uint64_t trackId : request.trackIds) {
+        change["trackIds"].push_back(to_string(trackId));
+    }
+    broadcastQueueChange(change);
     sendResult(clientId, request.id, "OK");
 }
 
