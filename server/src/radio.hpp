@@ -1,6 +1,7 @@
 #pragma once
 
 #include <chrono>
+#include <cstdint>
 #include <optional>
 
 #include "client_manager.hpp"
@@ -12,12 +13,13 @@ public:
     Radio(TrackQueue& queue, ClientManager& clients);
     void sendState(int clientId);
     void trackAdded(const Track& track);
+    bool skipTrack(std::uint64_t trackId);
     int pollTimeout() const;
     void playNextFrame();
 
 private:
     void startIfIdle();
-    void finishTrack();
+    void finishTrack(const char* reason);
     void broadcastQueueChange(nlohmann::json change);
 
     TrackQueue& queue_;

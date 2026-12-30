@@ -217,6 +217,9 @@ void Server::handleMessage(int clientId, const Message& message) {
         case MessageType::ReorderQueue:
             reorderQueue(clientId, request);
             break;
+        case MessageType::SkipTrack:
+            sendResult(clientId, request.id, radio_.skipTrack(request.trackId) ? "OK" : "NO_CHANGE");
+            break;
         default:
             cout << "Client " << clientId << " sent message type " << (int)message.type << ", "
                  << message.payload.size() << " bytes" << endl;

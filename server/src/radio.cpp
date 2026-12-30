@@ -46,6 +46,16 @@ void Radio::trackAdded(const Track& track) {
     startIfIdle();
 }
 
+bool Radio::skipTrack(uint64_t trackId) {
+    if (!currentTrack_ || currentTrack_->id != trackId) {
+        return false;
+    }
+
+    clients_.dropPendingAudio();
+    finishTrack("skipped");
+    return true;
+}
+
 int Radio::pollTimeout() const {
     if (!currentTrack_) {
         return -1;
@@ -71,7 +81,7 @@ void Radio::playNextFrame() {
         if (result != Mp3Result::End) {
             cerr << "Nie można odczytać nagrania " << currentTrack_->name << '\n';
         }
-        finishTrack();
+        finishTrack("finished");
         return;
     }
 
@@ -105,8 +115,8 @@ void Radio::startIfIdle() {
     }
 }
 
-void Radio::finishTrack() {
-    json payload = {{"trackId", to_string(currentTrack_->id)}, {"reason", "finished"}};
+void Radio::finishTrack(const char* reason) {
+    json payload = {{"trackId", to_string(currentTrack_->id)}, {"reason", reason}};
     clients_.broadcast(makeJsonFrame(MessageType::TrackEnded, payload));
     reader_ = Mp3Reader{};
     removeRecording(currentTrack_->path);
