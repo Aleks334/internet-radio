@@ -12,6 +12,7 @@ public:
 private:
     void acceptClient();
     void sendState(int clientId);
+    void sendResult(int clientId, int requestId, const std::string& code);
     void handleMessage(int clientId, const Message& message);
 
     int serverSocket_ = -1;

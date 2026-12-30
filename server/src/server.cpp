@@ -152,6 +152,13 @@ void Server::sendState(int clientId) {
     clientManager_.queueFrame(clientId, makeJsonFrame(MessageType::State, payload));
 }
 
+void Server::sendResult(int clientId, int requestId, const string& code) {
+    nlohmann::json payload;
+    payload["requestId"] = requestId;
+    payload["code"] = code;
+    clientManager_.queueFrame(clientId, makeJsonFrame(MessageType::Result, payload));
+}
+
 void Server::handleMessage(int clientId, const Message& message) {
     cout << "Client " << clientId << " sent message type " << (int)message.type << ", "
          << message.payload.size() << " bytes" << endl;
@@ -160,9 +167,16 @@ void Server::handleMessage(int clientId, const Message& message) {
         return;
     }
 
-    nlohmann::json request = nlohmann::json::parse(message.payload, nullptr, false);
-    if (readRequestId(request) == 0) {
+    nlohmann::json json = nlohmann::json::parse(message.payload, nullptr, false);
+    Request request;
+    request.id = readRequestId(json);
+    if (request.id == 0) {
         cout << "Client " << clientId << " sent an invalid request" << endl;
         clientManager_.disconnect(clientId);
+        return;
+    }
+
+    if (!readRequestFields(message.type, json, request)) {
+        sendResult(clientId, request.id, "BAD_REQUEST");
     }
 }
