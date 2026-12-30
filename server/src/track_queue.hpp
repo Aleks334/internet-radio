@@ -12,12 +12,10 @@ struct Track {
 };
 
 enum class QueueResult {
-    Removed,
     Reordered,
     Cleared,
     NoChange,
     StaleVersion,
-    TrackNotQueued,
     BadRequest
 };
 
@@ -27,7 +25,7 @@ public:
     const std::vector<Track>& tracks() const;
 
     Track append(const std::string& name, const std::string& path = {});
-    QueueResult remove(std::uint64_t id);
+    std::optional<Track> remove(std::uint64_t id);
     QueueResult reorder(std::uint64_t baseVersion, const std::vector<std::uint64_t>& ids);
     QueueResult clear();
     std::optional<Track> takeNext();

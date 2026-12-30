@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <fstream>
 #include <string>
 
@@ -9,7 +10,7 @@ class Mp3Reader {
 public:
     Mp3Result open(const std::string& path);
     // Valid oznacza, że frame zawiera jedną pełną ramkę MP3.
-    Mp3Result readFrame(std::string& frame);
+    Mp3Result readFrame(std::string& frame, std::chrono::nanoseconds* duration = nullptr);
 
 private:
     std::ifstream file_;

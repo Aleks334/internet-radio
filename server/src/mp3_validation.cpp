@@ -6,7 +6,7 @@ using namespace std;
 
 namespace {
 
-int frameSize(const unsigned char* header) {
+int frameSize(const unsigned char* header, chrono::nanoseconds* duration) {
     int version = (header[1] >> 3) & 3;
     int layer = (header[1] >> 1) & 3;
     int bitrateIndex = header[2] >> 4;
@@ -20,16 +20,23 @@ int frameSize(const unsigned char* header) {
     const int mpeg2Bitrates[] = {0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160};
     const int sampleRates[] = {44100, 48000, 32000};
     int rate = sampleRates[rateIndex];
-    int padding = (header[2] >> 1) & 1;
-    if (version == 3) {
-        return 144000 * mpeg1Bitrates[bitrateIndex] / rate + padding;
-    }
+    int samples = 1152;
+    int bitrate = mpeg1Bitrates[bitrateIndex];
     if (version == 2) {
         rate /= 2;
-    } else {
+    } else if (version == 0) {
         rate /= 4;
     }
-    return 72000 * mpeg2Bitrates[bitrateIndex] / rate + padding;
+    if (version != 3) {
+        samples = 576;
+        bitrate = mpeg2Bitrates[bitrateIndex];
+    }
+
+    if (duration != nullptr) {
+        *duration = chrono::nanoseconds(1'000'000'000LL * samples / rate);
+    }
+    int padding = (header[2] >> 1) & 1;
+    return (samples / 8) * 1000 * bitrate / rate + padding;
 }
 
 Mp3Result skipId3(ifstream& file, streamoff& remaining) {
@@ -85,7 +92,7 @@ Mp3Result Mp3Reader::open(const string& path) {
     return status_;
 }
 
-Mp3Result Mp3Reader::readFrame(string& frame) {
+Mp3Result Mp3Reader::readFrame(string& frame, chrono::nanoseconds* duration) {
     frame.clear();
     if (status_ != Mp3Result::Valid) {
         return status_;
@@ -105,7 +112,7 @@ Mp3Result Mp3Reader::readFrame(string& frame) {
         return status_;
     }
 
-    int length = frameSize(header);
+    int length = frameSize(header, duration);
     if (length < 4 || length > remaining_) {
         status_ = Mp3Result::Invalid;
         return status_;

@@ -21,7 +21,7 @@ Track TrackQueue::append(const string& name, const string& path) {
     return track;
 }
 
-QueueResult TrackQueue::remove(uint64_t id) {
+optional<Track> TrackQueue::remove(uint64_t id) {
     size_t index = 0;
     for (; index < tracks_.size(); ++index) {
         if (tracks_[index].id == id) {
@@ -30,12 +30,13 @@ QueueResult TrackQueue::remove(uint64_t id) {
     }
 
     if (index == tracks_.size()) {
-        return QueueResult::TrackNotQueued;
+        return nullopt;
     }
 
+    Track track = move(tracks_[index]);
     tracks_.erase(tracks_.begin() + index);
     ++version_;
-    return QueueResult::Removed;
+    return track;
 }
 
 QueueResult TrackQueue::reorder(uint64_t baseVersion, const vector<uint64_t>& ids) {

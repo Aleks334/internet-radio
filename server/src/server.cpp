@@ -1,5 +1,6 @@
 #include "server.hpp"
 
+#include "file_utils.hpp"
 #include "mp3_validation.hpp"
 
 #include <fcntl.h>
@@ -22,14 +23,6 @@ const int SEND_BUFFER_SIZE = 64 * 1024;
 const int KEEPALIVE_IDLE_SECONDS = 30;
 const int KEEPALIVE_INTERVAL_SECONDS = 10;
 const int CONNECTION_TIMEOUT_MS = 60 * 1000;
-
-namespace {
-
-json trackJson(const Track& track) {
-    return {{"trackId", to_string(track.id)}, {"name", track.name}};
-}
-
-}
 
 volatile sig_atomic_t stopRequested = 0;
 
@@ -109,7 +102,7 @@ void Server::run() {
             polls.push_back({entry.second.socket, events, 0});
         }
 
-        if (poll(polls.data(), polls.size(), -1) == -1) {
+        if (poll(polls.data(), polls.size(), radio_.pollTimeout()) == -1) {
             if (errno == EINTR) {
                 continue;
             }
@@ -135,6 +128,7 @@ void Server::run() {
         if (polls[0].revents != 0) {
             acceptClient();
         }
+        radio_.playNextFrame();
     }
 }
 
@@ -155,18 +149,7 @@ void Server::acceptClient() {
     }
 
     int clientId = clientManager_.add(clientSocket);
-    sendState(clientId);
-}
-
-void Server::sendState(int clientId) {
-    json payload;
-    payload["queueVersion"] = to_string(queue_.version());
-    payload["queue"] = json::array();
-    for (const Track& track : queue_.tracks()) {
-        payload["queue"].push_back(trackJson(track));
-    }
-    payload["currentTrack"] = nullptr;
-    clientManager_.queueFrame(clientId, makeJsonFrame(MessageType::State, payload));
+    radio_.sendState(clientId);
 }
 
 void Server::handleMessage(int clientId, const Message& message) {
@@ -235,6 +218,9 @@ void Server::handleMessage(int clientId, const Message& message) {
         case MessageType::ReorderQueue:
             reorderQueue(clientId, request);
             break;
+        case MessageType::SkipTrack:
+            sendResult(clientId, request.id, radio_.skipTrack(request.trackId) ? "OK" : "NO_CHANGE");
+            break;
         default:
             cout << "Client " << clientId << " sent message type " << (int)message.type << ", "
                  << message.payload.size() << " bytes" << endl;
@@ -293,29 +279,25 @@ void Server::finishUpload(int clientId, Client& client, int requestId) {
     file.keep();
     client.upload.reset();
 
-    broadcastQueueChange({{"change", "appended"}, {"track", trackJson(track)}});
+    radio_.trackAdded(track);
     sendResult(clientId, requestId, "OK", track.id);
 }
 
 void Server::removeTrack(int clientId, const Request& request) {
-    for (const Track& track : queue_.tracks()) {
-        if (track.id == request.trackId) {
-            unlink(track.path.c_str());
-        }
-    }
-
-    if (queue_.remove(request.trackId) == QueueResult::TrackNotQueued) {
+    optional<Track> removed = queue_.remove(request.trackId);
+    if (!removed) {
         sendConflict(clientId, request.id, "track_not_queued");
         return;
     }
 
-    broadcastQueueChange({{"change", "removed"}, {"trackId", to_string(request.trackId)}});
+    removeFile(removed->path);
+    radio_.broadcastQueueChange({{"change", "removed"}, {"trackId", to_string(removed->id)}});
     sendResult(clientId, request.id, "OK");
 }
 
 void Server::clearQueue(int clientId, const Request& request) {
     for (const Track& track : queue_.tracks()) {
-        unlink(track.path.c_str());
+        removeFile(track.path);
     }
 
     if (queue_.clear() == QueueResult::NoChange) {
@@ -323,7 +305,7 @@ void Server::clearQueue(int clientId, const Request& request) {
         return;
     }
 
-    broadcastQueueChange({{"change", "cleared"}});
+    radio_.broadcastQueueChange({{"change", "cleared"}});
     sendResult(clientId, request.id, "OK");
 }
 
@@ -347,13 +329,8 @@ void Server::reorderQueue(int clientId, const Request& request) {
     for (uint64_t trackId : request.trackIds) {
         change["trackIds"].push_back(to_string(trackId));
     }
-    broadcastQueueChange(change);
+    radio_.broadcastQueueChange(change);
     sendResult(clientId, request.id, "OK");
-}
-
-void Server::broadcastQueueChange(json change) {
-    change["queueVersion"] = to_string(queue_.version());
-    clientManager_.broadcast(makeJsonFrame(MessageType::QueueChanged, change));
 }
 
 void Server::sendConflict(int clientId, int requestId, const char* reason) {
