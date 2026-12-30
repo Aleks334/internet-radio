@@ -35,3 +35,4 @@ const std::size_t MAX_CHUNK_SIZE = 16 * 1024;
 std::string makeFrame(MessageType type, const std::string& payload);
 std::string makeJsonFrame(MessageType type, const nlohmann::json& data);
 bool readHeader(const std::string& buffer, MessageType& type, std::uint32_t& length);
+int readRequestId(const nlohmann::json& request);

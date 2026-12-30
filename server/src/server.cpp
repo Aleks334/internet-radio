@@ -155,4 +155,14 @@ void Server::sendState(int clientId) {
 void Server::handleMessage(int clientId, const Message& message) {
     cout << "Client " << clientId << " sent message type " << (int)message.type << ", "
          << message.payload.size() << " bytes" << endl;
+
+    if (message.type == MessageType::UploadChunk) {
+        return;
+    }
+
+    nlohmann::json request = nlohmann::json::parse(message.payload, nullptr, false);
+    if (readRequestId(request) == 0) {
+        cout << "Client " << clientId << " sent an invalid request" << endl;
+        clientManager_.disconnect(clientId);
+    }
 }

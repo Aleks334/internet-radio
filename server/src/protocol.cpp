@@ -35,3 +35,12 @@ bool readHeader(const string& buffer, MessageType& type, uint32_t& length) {
     }
     return length > 0 && length <= MAX_PAYLOAD_SIZE;
 }
+
+int readRequestId(const nlohmann::json& request) {
+    if (!request.contains("requestId") || !request["requestId"].is_number_unsigned()) {
+        return 0;
+    }
+
+    uint64_t requestId = request["requestId"];
+    return requestId <= INT32_MAX ? requestId : 0;
+}
