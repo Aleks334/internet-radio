@@ -1,8 +1,9 @@
 #include "upload_file.hpp"
 
+#include "file_utils.hpp"
+
 #include <unistd.h>
 
-#include <cerrno>
 #include <cstdlib>
 
 using namespace std;
@@ -31,9 +32,7 @@ UploadFile::~UploadFile() {
     if (file_ != nullptr) {
         fclose(file_);
     }
-    if (!path_.empty() && unlink(path_.c_str()) == -1 && errno != ENOENT) {
-        perror("Nie udało się usunąć pliku tymczasowego");
-    }
+    removeFile(path_);
 }
 
 bool UploadFile::isOpen() const {

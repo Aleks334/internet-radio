@@ -23,7 +23,6 @@ private:
     void removeTrack(int clientId, const Request& request);
     void clearQueue(int clientId, const Request& request);
     void reorderQueue(int clientId, const Request& request);
-    void broadcastQueueChange(nlohmann::json change);
     void sendConflict(int clientId, int requestId, const char* reason);
     void sendResult(int clientId, int requestId, const char* code, std::uint64_t trackId = 0);
 

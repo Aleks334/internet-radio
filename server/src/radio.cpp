@@ -1,9 +1,7 @@
 #include "radio.hpp"
 
-#include <unistd.h>
+#include "file_utils.hpp"
 
-#include <cerrno>
-#include <cstdio>
 #include <iostream>
 #include <utility>
 
@@ -14,12 +12,6 @@ namespace {
 
 json trackJson(const Track& track) {
     return {{"trackId", to_string(track.id)}, {"name", track.name}};
-}
-
-void removeRecording(const string& path) {
-    if (unlink(path.c_str()) == -1 && errno != ENOENT) {
-        perror("Nie udało się usunąć nagrania");
-    }
 }
 
 }
@@ -103,7 +95,7 @@ void Radio::startIfIdle() {
         Mp3Reader reader;
         if (reader.open(next->path) != Mp3Result::Valid) {
             cerr << "Nie można otworzyć nagrania " << next->name << '\n';
-            removeRecording(next->path);
+            removeFile(next->path);
             continue;
         }
 
@@ -119,7 +111,7 @@ void Radio::finishTrack(const char* reason) {
     json payload = {{"trackId", to_string(currentTrack_->id)}, {"reason", reason}};
     clients_.broadcast(makeJsonFrame(MessageType::TrackEnded, payload));
     reader_ = Mp3Reader{};
-    removeRecording(currentTrack_->path);
+    removeFile(currentTrack_->path);
     currentTrack_.reset();
     startIfIdle();
 }

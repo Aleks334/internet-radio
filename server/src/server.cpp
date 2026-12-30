@@ -1,5 +1,6 @@
 #include "server.hpp"
 
+#include "file_utils.hpp"
 #include "mp3_validation.hpp"
 
 #include <fcntl.h>
@@ -283,24 +284,20 @@ void Server::finishUpload(int clientId, Client& client, int requestId) {
 }
 
 void Server::removeTrack(int clientId, const Request& request) {
-    for (const Track& track : queue_.tracks()) {
-        if (track.id == request.trackId) {
-            unlink(track.path.c_str());
-        }
-    }
-
-    if (queue_.remove(request.trackId) == QueueResult::TrackNotQueued) {
+    optional<Track> removed = queue_.remove(request.trackId);
+    if (!removed) {
         sendConflict(clientId, request.id, "track_not_queued");
         return;
     }
 
-    broadcastQueueChange({{"change", "removed"}, {"trackId", to_string(request.trackId)}});
+    removeFile(removed->path);
+    radio_.broadcastQueueChange({{"change", "removed"}, {"trackId", to_string(removed->id)}});
     sendResult(clientId, request.id, "OK");
 }
 
 void Server::clearQueue(int clientId, const Request& request) {
     for (const Track& track : queue_.tracks()) {
-        unlink(track.path.c_str());
+        removeFile(track.path);
     }
 
     if (queue_.clear() == QueueResult::NoChange) {
@@ -308,7 +305,7 @@ void Server::clearQueue(int clientId, const Request& request) {
         return;
     }
 
-    broadcastQueueChange({{"change", "cleared"}});
+    radio_.broadcastQueueChange({{"change", "cleared"}});
     sendResult(clientId, request.id, "OK");
 }
 
@@ -332,13 +329,8 @@ void Server::reorderQueue(int clientId, const Request& request) {
     for (uint64_t trackId : request.trackIds) {
         change["trackIds"].push_back(to_string(trackId));
     }
-    broadcastQueueChange(change);
+    radio_.broadcastQueueChange(change);
     sendResult(clientId, request.id, "OK");
-}
-
-void Server::broadcastQueueChange(json change) {
-    change["queueVersion"] = to_string(queue_.version());
-    clientManager_.broadcast(makeJsonFrame(MessageType::QueueChanged, change));
 }
 
 void Server::sendConflict(int clientId, int requestId, const char* reason) {

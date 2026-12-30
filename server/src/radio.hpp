@@ -16,11 +16,11 @@ public:
     bool skipTrack(std::uint64_t trackId);
     int pollTimeout() const;
     void playNextFrame();
+    void broadcastQueueChange(nlohmann::json change);
 
 private:
     void startIfIdle();
     void finishTrack(const char* reason);
-    void broadcastQueueChange(nlohmann::json change);
 
     TrackQueue& queue_;
     ClientManager& clients_;
