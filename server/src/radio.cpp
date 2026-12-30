@@ -16,6 +16,12 @@ json trackJson(const Track& track) {
     return {{"trackId", to_string(track.id)}, {"name", track.name}};
 }
 
+void removeRecording(const string& path) {
+    if (unlink(path.c_str()) == -1 && errno != ENOENT) {
+        perror("Nie udało się usunąć nagrania");
+    }
+}
+
 }
 
 Radio::Radio(TrackQueue& queue, ClientManager& clients) : queue_(queue), clients_(clients) {}
@@ -40,6 +46,42 @@ void Radio::trackAdded(const Track& track) {
     startIfIdle();
 }
 
+int Radio::pollTimeout() const {
+    if (!currentTrack_) {
+        return -1;
+    }
+
+    chrono::steady_clock::duration wait = nextFrameAt_ - chrono::steady_clock::now();
+    if (wait <= chrono::steady_clock::duration::zero()) {
+        return 0;
+    }
+    return static_cast<int>(chrono::ceil<chrono::milliseconds>(wait).count());
+}
+
+void Radio::playNextFrame() {
+    chrono::steady_clock::time_point now = chrono::steady_clock::now();
+    if (!currentTrack_ || now < nextFrameAt_) {
+        return;
+    }
+
+    string frame;
+    chrono::nanoseconds duration;
+    Mp3Result result = reader_.readFrame(frame, &duration);
+    if (result != Mp3Result::Valid) {
+        if (result != Mp3Result::End) {
+            cerr << "Nie można odczytać nagrania " << currentTrack_->name << '\n';
+        }
+        finishTrack();
+        return;
+    }
+
+    clients_.broadcastAudio(makeFrame(MessageType::Audio, frame));
+    nextFrameAt_ += duration;
+    if (nextFrameAt_ <= now) {
+        nextFrameAt_ = now + duration;
+    }
+}
+
 void Radio::startIfIdle() {
     while (!currentTrack_) {
         optional<Track> next = queue_.takeNext();
@@ -51,17 +93,25 @@ void Radio::startIfIdle() {
         Mp3Reader reader;
         if (reader.open(next->path) != Mp3Result::Valid) {
             cerr << "Nie można otworzyć nagrania " << next->name << '\n';
-            if (unlink(next->path.c_str()) == -1 && errno != ENOENT) {
-                perror("Nie udało się usunąć nagrania");
-            }
+            removeRecording(next->path);
             continue;
         }
 
         reader_ = move(reader);
         currentTrack_ = move(next);
+        nextFrameAt_ = chrono::steady_clock::now();
         json payload = {{"track", trackJson(*currentTrack_)}};
         clients_.broadcast(makeJsonFrame(MessageType::TrackStarted, payload));
     }
+}
+
+void Radio::finishTrack() {
+    json payload = {{"trackId", to_string(currentTrack_->id)}, {"reason", "finished"}};
+    clients_.broadcast(makeJsonFrame(MessageType::TrackEnded, payload));
+    reader_ = Mp3Reader{};
+    removeRecording(currentTrack_->path);
+    currentTrack_.reset();
+    startIfIdle();
 }
 
 void Radio::broadcastQueueChange(json change) {

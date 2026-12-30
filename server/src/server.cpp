@@ -101,7 +101,7 @@ void Server::run() {
             polls.push_back({entry.second.socket, events, 0});
         }
 
-        if (poll(polls.data(), polls.size(), -1) == -1) {
+        if (poll(polls.data(), polls.size(), radio_.pollTimeout()) == -1) {
             if (errno == EINTR) {
                 continue;
             }
@@ -127,6 +127,7 @@ void Server::run() {
         if (polls[0].revents != 0) {
             acceptClient();
         }
+        radio_.playNextFrame();
     }
 }
 
