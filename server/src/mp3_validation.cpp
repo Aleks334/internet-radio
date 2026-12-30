@@ -1,7 +1,6 @@
 #include "mp3_validation.hpp"
 
 #include <cstring>
-#include <fstream>
 
 using namespace std;
 
@@ -33,11 +32,8 @@ int frameSize(const unsigned char* header) {
     return 72000 * mpeg2Bitrates[bitrateIndex] / rate + padding;
 }
 
-}
-
-Mp3Result validateMp3(const string& path) {
-    ifstream file(path, ios::binary | ios::ate);
-    streamoff remaining = file.tellg();
+Mp3Result skipId3(ifstream& file, streamoff& remaining) {
+    remaining = file.tellg();
     if (remaining < 0) {
         return Mp3Result::ReadError;
     }
@@ -70,27 +66,72 @@ Mp3Result validateMp3(const string& path) {
     if (offset >= remaining) {
         return Mp3Result::Invalid;
     }
-    file.seekg(offset);
-    remaining -= offset;
-
-    bool foundFrame = false;
-    char frameData[1441];
-    while (remaining >= 4) {
-        if (!file.read(reinterpret_cast<char*>(header), 4)) {
-            return Mp3Result::ReadError;
-        }
-        if (foundFrame && remaining == 128 && memcmp(header, "TAG", 3) == 0) {
-            return Mp3Result::Valid;
-        }
-        int length = frameSize(header);
-        if (length < 4 || length > remaining) {
-            return Mp3Result::Invalid;
-        }
-        if (!file.read(frameData, length - 4)) {
-            return Mp3Result::ReadError;
-        }
-        foundFrame = true;
-        remaining -= length;
+    if (!file.seekg(offset)) {
+        return Mp3Result::ReadError;
     }
-    return foundFrame && remaining == 0 ? Mp3Result::Valid : Mp3Result::Invalid;
+    remaining -= offset;
+    return Mp3Result::Valid;
+}
+
+}
+
+Mp3Result Mp3Reader::open(const string& path) {
+    if (file_.is_open()) {
+        file_.close();
+    }
+    file_.open(path, ios::binary | ios::ate);
+    foundFrame_ = false;
+    status_ = skipId3(file_, remaining_);
+    return status_;
+}
+
+Mp3Result Mp3Reader::readFrame(string& frame) {
+    frame.clear();
+    if (status_ != Mp3Result::Valid) {
+        return status_;
+    }
+    if (remaining_ < 4) {
+        status_ = foundFrame_ && remaining_ == 0 ? Mp3Result::End : Mp3Result::Invalid;
+        return status_;
+    }
+
+    unsigned char header[4];
+    if (!file_.read(reinterpret_cast<char*>(header), 4)) {
+        status_ = Mp3Result::ReadError;
+        return status_;
+    }
+    if (foundFrame_ && remaining_ == 128 && memcmp(header, "TAG", 3) == 0) {
+        status_ = Mp3Result::End;
+        return status_;
+    }
+
+    int length = frameSize(header);
+    if (length < 4 || length > remaining_) {
+        status_ = Mp3Result::Invalid;
+        return status_;
+    }
+
+    frame.assign(reinterpret_cast<const char*>(header), 4);
+    frame.resize(length);
+    if (!file_.read(frame.data() + 4, length - 4)) {
+        frame.clear();
+        status_ = Mp3Result::ReadError;
+        return status_;
+    }
+    foundFrame_ = true;
+    remaining_ -= length;
+    return Mp3Result::Valid;
+}
+
+Mp3Result validateMp3(const string& path) {
+    Mp3Reader reader;
+    Mp3Result result = reader.open(path);
+    string frame;
+    while (result == Mp3Result::Valid) {
+        result = reader.readFrame(frame);
+    }
+    if (result == Mp3Result::End) {
+        return Mp3Result::Valid;
+    }
+    return result;
 }
