@@ -28,7 +28,7 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    Server server;
+    Server server(maxFileSizeMb, maxQueueLength);
     if (!server.start(port)) {
         return 1;
     }
