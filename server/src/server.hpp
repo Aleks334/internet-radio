@@ -18,7 +18,7 @@ private:
     void acceptClient();
     void sendState(int clientId);
     void handleMessage(int clientId, const Message& message);
-    void beginUpload(int clientId, Client& client, int requestId, const nlohmann::json& data);
+    void beginUpload(int clientId, Client& client, const Request& request);
     void finishUpload(int clientId, Client& client, int requestId);
     void sendResult(int clientId, int requestId, const char* code, std::uint64_t trackId = 0);
 
