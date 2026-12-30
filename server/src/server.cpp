@@ -221,13 +221,21 @@ void Server::handleMessage(int clientId, const Message& message) {
         sendResult(clientId, request.id, "BAD_REQUEST");
         return;
     }
-    if (message.type == MessageType::UploadBegin) {
-        beginUpload(clientId, client, request);
-        return;
-    }
 
-    cout << "Client " << clientId << " sent message type " << (int)message.type << ", "
-         << message.payload.size() << " bytes" << endl;
+    switch (message.type) {
+        case MessageType::UploadBegin:
+            beginUpload(clientId, client, request);
+            break;
+        case MessageType::RemoveTrack:
+            removeTrack(clientId, request);
+            break;
+        case MessageType::ClearQueue:
+            clearQueue(clientId, request);
+            break;
+        default:
+            cout << "Client " << clientId << " sent message type " << (int)message.type << ", "
+                 << message.payload.size() << " bytes" << endl;
+    }
 }
 
 void Server::beginUpload(int clientId, Client& client, const Request& request) {
@@ -282,11 +290,48 @@ void Server::finishUpload(int clientId, Client& client, int requestId) {
     file.keep();
     client.upload.reset();
 
-    json change = {{"queueVersion", to_string(queue_.version())},
-                   {"change", "appended"},
-                   {"track", trackJson(track)}};
-    clientManager_.broadcast(makeJsonFrame(MessageType::QueueChanged, change));
+    broadcastQueueChange({{"change", "appended"}, {"track", trackJson(track)}});
     sendResult(clientId, requestId, "OK", track.id);
+}
+
+void Server::removeTrack(int clientId, const Request& request) {
+    for (const Track& track : queue_.tracks()) {
+        if (track.id == request.trackId) {
+            unlink(track.path.c_str());
+        }
+    }
+
+    if (queue_.remove(request.trackId) == QueueResult::TrackNotQueued) {
+        sendConflict(clientId, request.id, "track_not_queued");
+        return;
+    }
+
+    broadcastQueueChange({{"change", "removed"}, {"trackId", to_string(request.trackId)}});
+    sendResult(clientId, request.id, "OK");
+}
+
+void Server::clearQueue(int clientId, const Request& request) {
+    for (const Track& track : queue_.tracks()) {
+        unlink(track.path.c_str());
+    }
+
+    if (queue_.clear() == QueueResult::NoChange) {
+        sendResult(clientId, request.id, "NO_CHANGE");
+        return;
+    }
+
+    broadcastQueueChange({{"change", "cleared"}});
+    sendResult(clientId, request.id, "OK");
+}
+
+void Server::broadcastQueueChange(json change) {
+    change["queueVersion"] = to_string(queue_.version());
+    clientManager_.broadcast(makeJsonFrame(MessageType::QueueChanged, change));
+}
+
+void Server::sendConflict(int clientId, int requestId, const char* reason) {
+    json data = {{"requestId", requestId}, {"code", "CONFLICT"}, {"reason", reason}};
+    clientManager_.queueFrame(clientId, makeJsonFrame(MessageType::Result, data));
 }
 
 void Server::sendResult(int clientId, int requestId, const char* code, uint64_t trackId) {
