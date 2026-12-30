@@ -23,14 +23,6 @@ const int KEEPALIVE_IDLE_SECONDS = 30;
 const int KEEPALIVE_INTERVAL_SECONDS = 10;
 const int CONNECTION_TIMEOUT_MS = 60 * 1000;
 
-namespace {
-
-json trackJson(const Track& track) {
-    return {{"trackId", to_string(track.id)}, {"name", track.name}};
-}
-
-}
-
 volatile sig_atomic_t stopRequested = 0;
 
 void handleStop(int) {
@@ -155,18 +147,7 @@ void Server::acceptClient() {
     }
 
     int clientId = clientManager_.add(clientSocket);
-    sendState(clientId);
-}
-
-void Server::sendState(int clientId) {
-    json payload;
-    payload["queueVersion"] = to_string(queue_.version());
-    payload["queue"] = json::array();
-    for (const Track& track : queue_.tracks()) {
-        payload["queue"].push_back(trackJson(track));
-    }
-    payload["currentTrack"] = nullptr;
-    clientManager_.queueFrame(clientId, makeJsonFrame(MessageType::State, payload));
+    radio_.sendState(clientId);
 }
 
 void Server::handleMessage(int clientId, const Message& message) {
@@ -293,7 +274,7 @@ void Server::finishUpload(int clientId, Client& client, int requestId) {
     file.keep();
     client.upload.reset();
 
-    broadcastQueueChange({{"change", "appended"}, {"track", trackJson(track)}});
+    radio_.trackAdded(track);
     sendResult(clientId, requestId, "OK", track.id);
 }
 

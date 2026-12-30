@@ -4,6 +4,7 @@
 #include <cstdint>
 
 #include "client_manager.hpp"
+#include "radio.hpp"
 #include "track_queue.hpp"
 
 class Server {
@@ -16,7 +17,6 @@ public:
 
 private:
     void acceptClient();
-    void sendState(int clientId);
     void handleMessage(int clientId, const Message& message);
     void beginUpload(int clientId, Client& client, const Request& request);
     void finishUpload(int clientId, Client& client, int requestId);
@@ -30,6 +30,7 @@ private:
     int serverSocket_ = -1;
     ClientManager clientManager_;
     TrackQueue queue_;
+    Radio radio_{queue_, clientManager_};
     std::uint64_t maxFileSize_;
     std::size_t maxQueueLength_;
 };
